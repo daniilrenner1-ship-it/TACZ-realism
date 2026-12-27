@@ -10,7 +10,7 @@ import net.minecraft.world.item.ItemStack;
 public class MagazineDiscard {
     public static void apply(ItemStack stack, LivingEntity shooter) {
         if (!Config.MAG_DISCARD.get() || shooter.level().isClientSide) return;
-        if (!(shooter instanceof Player player) || player.isCreative()) return;
+        if (!(shooter instanceof Player player) || (player.isCreative() && !Config.CREATIVE_DISCARD.get())) return;
         IGun gun = IGun.getIGunOrNull(stack);
         if (gun == null || gun.useInventoryAmmo(stack)) return;
         if (Config.NO_DISCARD_GUNS.get().contains(gun.getGunId(stack).toString())) return;

@@ -1,4 +1,1 @@
-{
-  "echo": {"sounds": ["taczrealism:echo"]},
-  "ringing": {"sounds": ["taczrealism:ringing"]}
-}
+{"ringing":{"sounds":["taczrealism:ringing"]}}

@@ -25,6 +25,8 @@ public class Penetration {
     public static class State {
         public double used;
         public final java.util.List<Vec3> holes = new java.util.ArrayList<>();
+        /** Уже пробитые блоки: если тик кончился внутри стены, второй раз за неё не платим */
+        public final java.util.Set<BlockPos> passed = new java.util.HashSet<>();
     }
 
     public static BlockHitResult trace(Level level, ClipContext context, Projectile bullet, Caliber caliber,
@@ -39,33 +41,38 @@ public class Penetration {
 
         // ограничение цикла на случай странных форм блоков
         for (int i = 0; i < 40 && hit.getType() == HitResult.Type.BLOCK; i++) {
-            // если раньше стены стоит существо и пуля в нём застрянет, стену не трогаем
-            if (entityPierce <= 1 && entityBefore(server, bullet, from, hit.getLocation())) return hit;
-
             BlockPos pos = hit.getBlockPos();
-            BlockState block = server.getBlockState(pos);
-            double resistance = Resistance.of(server, pos, block);
-            List<AABB> boxes = block.getCollisionShape(server, pos).toAabbs().stream().map(a -> a.move(pos)).toList();
+            boolean again = state.passed.contains(pos);
+            // если раньше стены стоит существо и пуля в нём застрянет, стену не трогаем
+            if (!again && entityPierce <= 1 && entityBefore(server, bullet, from, hit.getLocation())) return hit;
 
+            BlockState block = server.getBlockState(pos);
+            List<AABB> boxes = block.getCollisionShape(server, pos).toAabbs().stream().map(a -> a.move(pos)).toList();
             double thickness = 0;
             Vec3 exit = hit.getLocation().add(dir.scale(0.01));
             while (thickness < 2.0 && contains(boxes, exit)) {
                 exit = exit.add(dir.scale(0.0625));
                 thickness += 0.0625;
             }
-            double cost = resistance * Math.max(0.25, thickness);
-            boolean through = Config.PENETRATION.get() && resistance >= 0
-                    && state.holes.size() < Config.PEN_MAX_BLOCKS.get()
-                    && total - state.used >= cost;
 
-            BlockDamage.bulletHit(server, pos, Math.max(0, total - state.used), bullet.getOwner());
-            if (!through) return hit;
+            if (!again) {
+                double resistance = Resistance.of(server, pos, block).penetration();
+                // выстрел под углом не должен сильно удорожать стену
+                double cost = resistance * Math.max(0.25, Math.min(1.0, thickness));
+                boolean through = Config.PENETRATION.get() && resistance >= 0
+                        && state.holes.size() < Config.PEN_MAX_BLOCKS.get()
+                        && total - state.used >= cost;
 
-            state.used += cost;
-            state.holes.add(hit.getLocation());
-            block.onProjectileHit(server, block, hit, bullet);
-            effects(server, block, pos, hit.getLocation());
-            effects(server, block, pos, exit);
+                BlockDamage.bulletHit(server, pos, Math.max(0, total - state.used), bullet.getOwner());
+                if (!through) return hit;
+
+                state.used += cost;
+                state.passed.add(pos.immutable());
+                state.holes.add(hit.getLocation());
+                block.onProjectileHit(server, block, hit, bullet);
+                effects(server, block, pos, hit.getLocation());
+                effects(server, block, pos, exit);
+            }
 
             from = exit;
             if (from.distanceToSqr(context.getFrom()) >= to.distanceToSqr(context.getFrom())) {

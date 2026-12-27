@@ -24,7 +24,6 @@ public class TaczRealism {
     private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ID);
 
     public static final RegistryObject<MobEffect> DEAFNESS = EFFECTS.register("deafness", DeafnessEffect::new);
-    public static final RegistryObject<SoundEvent> ECHO = sound("echo");
     public static final RegistryObject<SoundEvent> RINGING = sound("ringing");
 
     private static RegistryObject<SoundEvent> sound(String name) {
@@ -35,7 +34,7 @@ public class TaczRealism {
         var bus = FMLJavaModLoadingContext.get().getModEventBus();
         EFFECTS.register(bus);
         SOUNDS.register(bus);
-        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Config.SPEC, "taczrealism-v2.toml");
         Net.register();
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> ClientSetup::init);
     }

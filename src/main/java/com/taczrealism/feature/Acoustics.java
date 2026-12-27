@@ -8,7 +8,6 @@ import com.tacz.guns.resource.modifier.AttachmentCacheProperty;
 import com.tacz.guns.resource.modifier.custom.SilenceModifier;
 import com.taczrealism.Config;
 import com.taczrealism.TaczRealism;
-import com.taczrealism.net.Net;
 import it.unimi.dsi.fastutil.Pair;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,7 +28,6 @@ import java.util.UUID;
 public class Acoustics {
     /** Оглушение накладывается с задержкой, чтобы выстрел успел прозвучать */
     private static final Map<UUID, int[]> PENDING = new HashMap<>(); // {задержка, длительность}
-    private static final Map<UUID, Long> LAST_ECHO = new HashMap<>();
 
     @SubscribeEvent
     public static void onFire(GunFireEvent e) {
@@ -45,26 +43,15 @@ public class Acoustics {
         boolean suppressed = suppressed(shooter);
         double radius = Config.DEAF_RADIUS.get();
 
-        // не больше одного эха в 3 тика от стрелка, иначе очередь забьёт звуковые каналы
-        Long last = LAST_ECHO.get(shooter.getUUID());
-        boolean playEcho = Config.ECHO.get() && (last == null || level.getGameTime() - last >= 3
-                || level.getGameTime() < last);
-        if (playEcho) LAST_ECHO.put(shooter.getUUID(), level.getGameTime());
-
         for (ServerPlayer player : level.players()) {
             double distance = player.distanceTo(shooter);
-            if (distance > radius * 3) continue;
-            if (playEcho) {
-                double volume = Config.ECHO_VOLUME.get() * Math.min(1.5, 0.4 + caliber.loudness() / 5)
-                        * (suppressed ? Config.SUPPRESSED_ECHO.get() : 1) * (1 - distance / (radius * 3));
-                Net.sendEcho(player, (float) volume, (float) caliber.loudness());
-            }
             if (!Config.DEAFNESS.get() || suppressed || distance > radius) continue;
             if (player.isCreative() || player.isSpectator()) continue;
             if (caliber.loudness() < Config.DEAF_MIN_LOUDNESS.get()) continue;
             double seconds = caliber.loudness() * Config.DEAF_SECONDS.get() * (1 - 0.5 * distance / radius);
-            int ticks = (int) (Math.min(seconds, Config.DEAF_MAX_SECONDS.get()) * 20);
-            int[] pending = PENDING.computeIfAbsent(player.getUUID(), id -> new int[]{6, 0});
+            seconds = Math.min(Math.max(seconds, Config.DEAF_MIN_SECONDS.get()), Config.DEAF_MAX_SECONDS.get());
+            int ticks = (int) (seconds * 20);
+            int[] pending = PENDING.computeIfAbsent(player.getUUID(), id -> new int[]{Config.DEAF_DELAY.get(), 0});
             pending[1] = Math.max(pending[1], ticks);
         }
     }
