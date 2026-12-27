@@ -1,0 +1,28 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="taczrealism"
+version="1.0.0"
+displayName="TaCZ Realism"
+description='''Пробитие, разрушение блоков, выбивание дверей, потеря патронов, эхо и оглушение для TaCZ'''
+
+[[dependencies.taczrealism]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.taczrealism]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.taczrealism]]
+modId="tacz"
+mandatory=true
+versionRange="[1.1.0,)"
+ordering="AFTER"
+side="BOTH"

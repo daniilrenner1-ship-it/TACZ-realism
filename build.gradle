@@ -1,0 +1,40 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+group = 'com.taczrealism'
+version = '1.0.0'
+base { archivesName = 'taczrealism-forge-1.20.1' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+// Берём любой libs/tacz*.jar и копируем под постоянным именем
+def taczJar = fileTree('libs') { include '*tacz*.jar' }.files.find()
+if (taczJar == null) throw new GradleException('Положи jar TACZ в папку libs/')
+def taczDir = layout.buildDirectory.dir('tacz-local').get().asFile
+copy {
+    from taczJar
+    into taczDir
+    rename { 'tacz-1.jar' }
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+}
+
+repositories {
+    flatDir { dirs taczDir }
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
+    implementation fg.deobf('local:tacz:1')
+    compileOnly 'org.spongepowered:mixin:0.8.5'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+jar {
+    manifest { attributes(['MixinConfigs': 'taczrealism.mixins.json']) }
+    finalizedBy 'reobfJar'
+}
