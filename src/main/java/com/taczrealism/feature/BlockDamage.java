@@ -75,7 +75,7 @@ public class BlockDamage {
     }
 
     public static void bulletHit(ServerLevel level, BlockPos pos, double power, Entity owner) {
-        if (!Config.BLOCK_DAMAGE.get() || power <= 0) return;
+        if (!Config.MASTER.get() || !Config.DESTRUCTION.get() || !Config.BLOCK_DAMAGE.get() || power <= 0) return;
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) return;
         double durability = Resistance.of(level, pos, state).durability();

@@ -1,12 +1,10 @@
 package com.taczrealism.feature;
 
+import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.util.block.BlockRayTrace;
 import com.taczrealism.Config;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -30,9 +28,10 @@ public class Penetration {
     }
 
     public static BlockHitResult trace(Level level, ClipContext context, Projectile bullet, Caliber caliber,
-                                       State state, boolean explosive, int entityPierce) {
+                                       State state, boolean explosive, int entityPierce,
+                                       boolean shotgun) {
         BlockHitResult hit = BlockRayTrace.rayTraceBlocks(level, context);
-        if (explosive || !(level instanceof ServerLevel server)) return hit;
+        if (explosive || !Config.MASTER.get() || !(level instanceof ServerLevel server)) return hit;
 
         Vec3 from = context.getFrom();
         Vec3 to = context.getTo();
@@ -59,19 +58,24 @@ public class Penetration {
                 double resistance = Resistance.of(server, pos, block).penetration();
                 // выстрел под углом не должен сильно удорожать стену
                 double cost = resistance * Math.max(0.25, Math.min(1.0, thickness));
-                boolean through = Config.PENETRATION.get() && resistance >= 0
+                boolean through = Config.DESTRUCTION.get() && Config.PENETRATION.get() && resistance >= 0
                         && state.holes.size() < Config.PEN_MAX_BLOCKS.get()
                         && total - state.used >= cost;
 
                 BlockDamage.bulletHit(server, pos, Math.max(0, total - state.used), bullet.getOwner());
-                if (!through) return hit;
+                Materials.hit(server, block, pos, hit.getLocation());
+                // замок выбивается, даже если дробь прошла дверь насквозь
+                Locks.shot(server, hit, bullet.getOwner(), shotgun);
+                if (!through) {
+                    Ricochet.tryBounce(server, (EntityKineticBullet) bullet, hit, dir, shotgun);
+                    return hit;
+                }
 
                 state.used += cost;
                 state.passed.add(pos.immutable());
                 state.holes.add(hit.getLocation());
                 block.onProjectileHit(server, block, hit, bullet);
-                effects(server, block, pos, hit.getLocation());
-                effects(server, block, pos, exit);
+                if (Config.EXIT_EFFECTS.get()) Materials.hit(server, block, pos, exit);
             }
 
             from = exit;
@@ -94,10 +98,5 @@ public class Penetration {
         return !level.getEntities(bullet, new AABB(from, to).inflate(0.5),
                 e -> e != owner && e instanceof LivingEntity && e.isAlive()
                         && e.getBoundingBox().clip(from, to).isPresent()).isEmpty();
-    }
-
-    private static void effects(ServerLevel level, BlockState state, BlockPos pos, Vec3 at) {
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state), at.x, at.y, at.z, 6, 0.05, 0.05, 0.05, 0.05);
-        level.playSound(null, pos, state.getSoundType().getHitSound(), SoundSource.BLOCKS, 1.0F, 0.9F);
     }
 }

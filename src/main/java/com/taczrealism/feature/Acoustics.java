@@ -31,7 +31,7 @@ public class Acoustics {
 
     @SubscribeEvent
     public static void onFire(GunFireEvent e) {
-        if (!e.getLogicalSide().isServer()) return;
+        if (!e.getLogicalSide().isServer() || !Config.MASTER.get()) return;
         LivingEntity shooter = e.getShooter();
         if (!(shooter.level() instanceof ServerLevel level)) return;
         IGun gun = IGun.getIGunOrNull(e.getGunItemStack());
@@ -56,7 +56,7 @@ public class Acoustics {
         }
     }
 
-    private static boolean suppressed(LivingEntity shooter) {
+    static boolean suppressed(LivingEntity shooter) {
         AttachmentCacheProperty cache = IGunOperator.fromLivingEntity(shooter).getCacheProperty();
         if (cache == null) return false;
         Pair<Integer, Boolean> silence = cache.getCache(SilenceModifier.ID);

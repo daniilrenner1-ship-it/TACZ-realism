@@ -33,7 +33,7 @@ import java.util.List;
 public class Doors {
     @SubscribeEvent
     public static void onMelee(GunMeleeEvent e) {
-        if (!Config.DOORS.get() || !e.getLogicalSide().isServer()) return;
+        if (!Config.MASTER.get() || !Config.DOORS.get() || !e.getLogicalSide().isServer()) return;
         if (!(e.getShooter() instanceof ServerPlayer player) || player.isSpectator() || !player.mayBuild()) return;
         ServerLevel level = player.serverLevel();
         Vec3 eye = player.getEyePosition();
@@ -107,6 +107,21 @@ public class Doors {
         play(level, pos, open
                 ? (wood ? Config.SOUND_WOOD_CLOSE.get() : Config.SOUND_IRON_CLOSE.get())
                 : (wood ? Config.SOUND_WOOD_OPEN.get() : Config.SOUND_IRON_OPEN.get()));
+    }
+
+    /** Открывает дверь выстрелом по замку */
+    public static void forceOpen(ServerLevel level, BlockPos lower, boolean both) {
+        BlockState state = level.getBlockState(lower);
+        if (!(state.getBlock() instanceof DoorBlock)) return;
+        BlockPos other = both ? partner(level, lower, state) : null;
+        boolean wood = state.is(BlockTags.WOODEN_DOORS);
+        BlockDamage.clear(level, lower.above());
+        level.setBlock(lower, state.setValue(BlockStateProperties.OPEN, true), 10);
+        if (other != null) {
+            BlockDamage.clear(level, other.above());
+            level.setBlock(other, level.getBlockState(other).setValue(BlockStateProperties.OPEN, true), 10);
+        }
+        play(level, lower, wood ? Config.SOUND_WOOD_OPEN.get() : Config.SOUND_IRON_OPEN.get());
     }
 
     private static BlockPos upper(BlockState door, BlockPos pos) {

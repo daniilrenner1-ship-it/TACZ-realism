@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -12,46 +13,98 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraftforge.common.ForgeConfigSpec;
 
-/** Меню с вкладками: переключатели, ползунки и выбор звуков */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Меню: разделы слева, прокручиваемый список справа, поиск по всем настройкам */
 public class ConfigScreen extends Screen {
     private final Screen parent;
-    private int category;
+    private static int category;
+    private final List<AbstractWidget> rows = new ArrayList<>();
+    private int scroll;
+    private int found;
+    private String query = "";
+    private boolean confirmReset;
 
     public ConfigScreen(Screen parent) {
         super(Component.literal("TaCZ Realism"));
         this.parent = parent;
     }
 
+    private int visibleRows() {
+        return Math.max(1, (height - 80) / 22);
+    }
+
+    private int side() {
+        return Math.min(100, width / 4);
+    }
+
     @Override
     protected void init() {
-        int tabs = Config.CATEGORIES.length;
-        int tabWidth = Math.min(80, (width - 10) / tabs);
-        for (int i = 0; i < tabs; i++) {
+        rows.clear();
+        int count = Config.CATEGORIES.length;
+        int tabHeight = Math.min(18, (height - 30) / count);
+        for (int i = 0; i < count; i++) {
             int index = i;
             Button tab = Button.builder(Component.literal(Config.CATEGORIES[i]), b -> {
                 category = index;
+                scroll = 0;
+                query = "";
                 rebuildWidgets();
-            }).bounds(width / 2 - tabWidth * tabs / 2 + i * tabWidth, 22, tabWidth, 20).build();
-            tab.active = i != category;
+            }).bounds(5, 24 + i * tabHeight, side(), tabHeight).build();
+            tab.active = i != category || !query.isEmpty();
             addRenderableWidget(tab);
         }
-        boolean sounds = Config.CATEGORIES[category].equals("Звуки дверей");
-        int columns = sounds ? 1 : 2;
-        int w = sounds ? Math.min(360, width - 20) : Math.min(200, (width - 20) / 2);
-        int i = 0;
-        for (Config.Entry entry : Config.ENTRIES) {
-            if (entry.category() != category) continue;
-            int x = width / 2 - (w * columns + 4) / 2 + (i % columns) * (w + 4);
-            int y = 50 + (i / columns) * 22;
-            addRenderableWidget(widget(entry, x, y, w));
-            i++;
-        }
-        addRenderableWidget(Button.builder(Component.literal("Сбросить вкладку"), b -> {
+        int left = side() + 12;
+        int w = Math.min(320, width - left - 12);
+
+        EditBox search = new EditBox(font, left, 24, w, 16, Component.literal("Поиск"));
+        search.setValue(query);
+        search.setHint(Component.literal("Поиск по настройкам..."));
+        search.setResponder(text -> {
+            query = text;
+            scroll = 0;
+            fill(left, w);
+        });
+        addRenderableWidget(search);
+
+        addRenderableWidget(Button.builder(Component.literal("Сбросить раздел"), b -> {
             for (Config.Entry entry : Config.ENTRIES) if (entry.category() == category) reset(entry);
             rebuildWidgets();
-        }).bounds(width / 2 - 154, height - 26, 150, 20).build());
+        }).bounds(left, height - 26, w / 3 - 2, 20).build());
+        addRenderableWidget(Button.builder(Component.literal(confirmReset ? "Точно всё?" : "Сбросить всё"), b -> {
+            if (confirmReset) Config.ENTRIES.forEach(ConfigScreen::reset);
+            confirmReset = !confirmReset;
+            rebuildWidgets();
+        }).bounds(left + w / 3 + 1, height - 26, w / 3 - 2, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Готово"), b -> onClose())
-                .bounds(width / 2 + 4, height - 26, 150, 20).build());
+                .bounds(left + 2 * w / 3 + 2, height - 26, w / 3 - 2, 20).build());
+        fill(left, w);
+    }
+
+    private void fill(int left, int w) {
+        rows.forEach(this::removeWidget);
+        rows.clear();
+        String needle = query.toLowerCase(Locale.ROOT).trim();
+        List<Config.Entry> list = Config.ENTRIES.stream()
+                .filter(e -> needle.isEmpty() ? e.category() == category
+                        : (Config.CATEGORIES[e.category()] + " " + e.name()).toLowerCase(Locale.ROOT).contains(needle))
+                .toList();
+        found = list.size();
+        scroll = Math.max(0, Math.min(scroll, found - visibleRows()));
+        for (int i = 0; i < visibleRows() && scroll + i < found; i++) {
+            AbstractWidget widget = widget(list.get(scroll + i), left, 46 + i * 22, w);
+            rows.add(widget);
+            addRenderableWidget(widget);
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        scroll -= (int) Math.signum(delta) * 2;
+        fill(side() + 12, Math.min(320, width - side() - 24));
+        return true;
     }
 
     @SuppressWarnings("unchecked")
@@ -67,16 +120,19 @@ public class ConfigScreen extends Screen {
                 b.setMessage(toggle(entry, value.get()));
             }).bounds(x, y, w, 20).build();
         }
-        if (entry.def() instanceof String) {
+        if (entry.options() != null) {
             var value = (ForgeConfigSpec.ConfigValue<String>) entry.value();
-            return Button.builder(soundLabel(entry, value.get()), b -> {
-                int size = Config.SOUND_PRESETS.size();
-                int next = Math.floorMod(Config.SOUND_PRESETS.indexOf(value.get()) + (hasShiftDown() ? -1 : 1), size);
-                value.set(Config.SOUND_PRESETS.get(next));
-                b.setMessage(soundLabel(entry, value.get()));
+            return Button.builder(choiceLabel(entry, value.get()), b -> {
+                int size = entry.options().size();
+                int next = Math.floorMod(entry.options().indexOf(value.get()) + (hasShiftDown() ? -1 : 1), size);
+                value.set(entry.options().get(next));
+                b.setMessage(choiceLabel(entry, value.get()));
+                ResourceLocation id = ResourceLocation.tryParse(value.get());
                 // сразу проигрываем выбранный звук
-                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
-                        SoundEvent.createVariableRangeEvent(new ResourceLocation(value.get())), 1.0F));
+                if (value.get().startsWith("minecraft:") && id != null) {
+                    minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                            SoundEvent.createVariableRangeEvent(id), 1.0F));
+                }
             }).bounds(x, y, w, 20).build();
         }
         return new Slider(entry, x, y, w);
@@ -86,7 +142,7 @@ public class ConfigScreen extends Screen {
         return Component.literal(entry.name() + ": " + (on ? "ВКЛ" : "ВЫКЛ"));
     }
 
-    private static Component soundLabel(Config.Entry entry, String id) {
+    private static Component choiceLabel(Config.Entry entry, String id) {
         return Component.literal(entry.name() + ": " + id.replace("minecraft:", ""));
     }
 
@@ -107,7 +163,7 @@ public class ConfigScreen extends Screen {
         private double selected() {
             double raw = entry.min() + value * (entry.max() - entry.min());
             double stepped = Math.round(raw / entry.step()) * entry.step();
-            return Math.max(entry.min(), Math.min(entry.max(), Math.round(stepped * 100) / 100.0));
+            return Math.max(entry.min(), Math.min(entry.max(), Math.round(stepped * 1000) / 1000.0));
         }
 
         @Override
@@ -115,7 +171,7 @@ public class ConfigScreen extends Screen {
             if (entry == null) return;
             double v = selected();
             String text = entry.value() instanceof ForgeConfigSpec.IntValue ? String.valueOf((int) v)
-                    : String.format("%.2f", v);
+                    : String.format(entry.step() < 0.01 ? "%.3f" : "%.2f", v);
             setMessage(Component.literal(entry.name() + ": " + text));
         }
 
@@ -129,8 +185,17 @@ public class ConfigScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
         renderBackground(g);
-        g.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
+        g.drawCenteredString(font, "TaCZ Realism  (настроек: " + Config.ENTRIES.size() + ")", width / 2, 8, 0xFFFFFF);
         super.render(g, mouseX, mouseY, partial);
+        int visible = visibleRows();
+        if (found > visible) {
+            int x = side() + 14 + Math.min(320, width - side() - 24);
+            int track = visible * 22 - 2;
+            int thumb = Math.max(10, track * visible / found);
+            int top = 46 + (track - thumb) * scroll / (found - visible);
+            g.fill(x, 46, x + 4, 46 + track, 0x60000000);
+            g.fill(x, top, x + 4, top + thumb, 0xFFAAAAAA);
+        }
     }
 
     @Override

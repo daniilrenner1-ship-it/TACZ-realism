@@ -1,5 +1,6 @@
 package com.taczrealism.mixin;
 
+import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.taczrealism.Config;
 import com.taczrealism.feature.Caliber;
@@ -20,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = EntityKineticBullet.class, remap = false)
 public abstract class BulletMixin {
     @Shadow private ResourceLocation ammoId;
+    @Shadow private ResourceLocation gunId;
     @Shadow private boolean explosion;
     @Shadow private int pierce;
     @Shadow private Vec3 startPos;
@@ -31,7 +33,8 @@ public abstract class BulletMixin {
     private BlockHitResult taczrealism$penetrate(Level level, ClipContext context) {
         EntityKineticBullet self = (EntityKineticBullet) (Object) this;
         Caliber caliber = Caliber.of(ammoId, self.getDamage(context.getFrom()));
-        return Penetration.trace(level, context, self, caliber, taczrealism$state, explosion, pierce);
+        boolean shotgun = TimelessAPI.getCommonGunIndex(gunId).map(i -> "shotgun".equals(i.getType())).orElse(false);
+        return Penetration.trace(level, context, self, caliber, taczrealism$state, explosion, pierce, shotgun);
     }
 
     /** Ослабляем урон по целям, стоящим за пробитыми преградами */

@@ -1,6 +1,7 @@
 package com.taczrealism.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.taczrealism.net.Net;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -19,15 +20,24 @@ public class ClientSetup {
     private static final KeyMapping SETTINGS = new KeyMapping("key.taczrealism.settings",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_BRACKET, "key.categories.taczrealism");
 
+    public static final KeyMapping CLEAR = new KeyMapping("key.taczrealism.clear",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.taczrealism");
+
     public static void init() {
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new ConfigScreen(parent)));
         FMLJavaModLoadingContext.get().getModEventBus()
-                .addListener((RegisterKeyMappingsEvent e) -> e.register(SETTINGS));
+                .addListener((RegisterKeyMappingsEvent e) -> {
+                    e.register(SETTINGS);
+                    e.register(CLEAR);
+                });
         // открытие по клавише
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent e) -> {
             if (e.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
+            while (CLEAR.consumeClick()) {
+                if (mc.screen == null && mc.player != null) Net.sendClear();
+            }
             while (SETTINGS.consumeClick()) {
                 if (mc.screen == null) mc.setScreen(new ConfigScreen(null));
             }

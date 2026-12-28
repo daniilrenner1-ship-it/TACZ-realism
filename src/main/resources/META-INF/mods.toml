@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="taczrealism"
-version="1.1.1"
+version="2.1.0"
 displayName="TaCZ Realism"
 description='''Пробитие, разрушение блоков, выбивание дверей, потеря патронов, оглушение для TaCZ'''
 
